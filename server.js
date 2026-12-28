@@ -141,6 +141,11 @@ app.patch('/api/admin/appointments/:id', adminOnly, (req, res) => {
   if (!a) return res.status(404).json({ error: 'Appointment not found' });
   const status = req.body && req.body.status;
   if (!STATUSES.includes(status)) return res.status(400).json({ error: 'Invalid status' });
+  // Restoring a cancelled appointment must not double-book the slot
+  if (a.status === 'Cancelled' && status !== 'Cancelled' && db().appointments.some((x) =>
+    x.id !== a.id && x.doctorId === a.doctorId && x.date === a.date && x.time === a.time && x.status !== 'Cancelled')) {
+    return res.status(409).json({ error: 'This slot has been booked by another patient' });
+  }
   a.status = status;
   save();
   res.json(a);
