@@ -1,9 +1,17 @@
 /* MediCare Plus - page logic */
 (function () {
-  const { api, toast, esc, money, param, handleForm, fmtDate, adminPanel, isoDate, statCards } = window.App;
-  const ICONS = {
-    'General Physician': '🩺', Cardiologist: '❤️', Gynecologist: '🤰',
-    Pediatrician: '🧸', Dermatologist: '✨', 'Orthopedic Surgeon': '🦴',
+  const { api, toast, esc, money, param, handleForm, fmtDate, adminPanel, isoDate, statCards, img, icon, stars } = window.App;
+  const SPEC_ICON = {
+    'General Physician': 'stethoscope', Cardiologist: 'heart', Gynecologist: 'user',
+    Pediatrician: 'baby', Dermatologist: 'sparkles', 'Orthopedic Surgeon': 'bone',
+  };
+  const SPEC_TEXT = {
+    'General Physician': 'Check-ups, fevers, diabetes and blood pressure care.',
+    Cardiologist: 'Heart health, chest pain, ECG and echo.',
+    Gynecologist: "Pregnancy care and women's health.",
+    Pediatrician: 'Child health, growth and vaccinations.',
+    Dermatologist: 'Skin, hair and nail treatments.',
+    'Orthopedic Surgeon': 'Joint pain, fractures and sports injuries.',
   };
   const to12h = (t) => {
     const [h, m] = t.split(':').map(Number);
@@ -11,18 +19,19 @@
   };
 
   function doctorCard(d) {
+    const q = encodeURIComponent(d.id);
     return `
-      <div class="card card-hover">
-        <div class="card-media">${d.emoji}</div>
-        <span class="badge">${esc(d.specialty)}</span>
-        <h3 style="margin-top:10px">${esc(d.name)}</h3>
-        <p class="muted" style="font-size:.88rem;margin-bottom:6px">${esc(d.qualification)} · ${d.experience} yrs experience</p>
-        <p class="muted" style="font-size:.88rem">🗓 ${d.dayNames.join(', ')} · ${to12h(d.start)} to ${to12h(d.end)}</p>
+      <article class="card card-hover doc-card">
+        <a class="card-media" href="doctor?id=${q}"><img src="${img(d.image, 600)}" alt="${esc(d.name)}" loading="lazy"><span class="tag badge badge-dark">${esc(d.specialty)}</span></a>
+        <div class="dish-top">${stars(Math.round(d.rating))}<span class="muted">${d.rating} (${d.reviews} reviews)</span></div>
+        <h3><a href="doctor?id=${q}">${esc(d.name)}</a></h3>
+        <p class="muted" style="font-size:.9rem;margin-bottom:6px">${esc(d.qualification)} · ${d.experience} years experience</p>
+        <div class="meta"><span>${icon('calendar')} ${d.dayNames.join(', ')}</span><span>${icon('clock')} ${to12h(d.start)} – ${to12h(d.end)}</span></div>
         <div class="card-row">
-          <span class="price">${money(d.fee)}</span>
+          <span class="price">${money(d.fee)} <small>/ visit</small></span>
           <a class="btn btn-sm" href="appointment?doctor=${encodeURIComponent(d.id)}">Book</a>
         </div>
-      </div>`;
+      </article>`;
   }
 
   async function initHome() {
@@ -31,9 +40,10 @@
     try {
       const [specs, docs] = await Promise.all([api.get('/api/specialties'), api.get('/api/doctors')]);
       spGrid.innerHTML = specs.map((s) => `
-        <a class="card card-hover" href="doctors?specialty=${encodeURIComponent(s)}" style="color:inherit">
-          <div class="icon-box">${ICONS[s] || '🩺'}</div><h3>${esc(s)}</h3>
-          <p class="muted" style="margin:0">${docs.filter((d) => d.specialty === s).length} doctor(s) available</p>
+        <a class="card card-hover spec" href="doctors?specialty=${encodeURIComponent(s)}">
+          <div class="icon-box">${icon(SPEC_ICON[s] || 'stethoscope')}</div><h3>${esc(s)}</h3>
+          <p class="muted">${esc(SPEC_TEXT[s] || '')}</p>
+          <span class="link-arrow">${docs.filter((d) => d.specialty === s).length} doctor(s) ${icon('arrow')}</span>
         </a>`).join('');
       docGrid.innerHTML = docs.slice(0, 3).map(doctorCard).join('');
     } catch (e) {
@@ -87,7 +97,7 @@
 
     function renderSummary(doc) {
       summary.innerHTML = `
-        <div class="card-media" style="font-size:4.5rem">${doc.emoji}</div>
+        <div class="card-media"><img src="${img(doc.image, 600)}" alt="${esc(doc.name)}"></div>
         <h3>${esc(doc.name)}</h3>
         <span class="badge">${esc(doc.specialty)}</span>
         <p class="muted" style="margin-top:10px;font-size:.9rem">${esc(doc.bio)}</p>
@@ -144,6 +154,50 @@
         throw e;
       }
     });
+  }
+
+  async function initDoctor() {
+    const id = param('id');
+    if (!id) { location.replace('./doctors'); return; }
+    const box = document.getElementById('docProfile');
+    let d;
+    try { d = await api.get('/api/doctors/' + encodeURIComponent(id)); } catch (e) {
+      box.innerHTML = `<div class="empty">${esc(e.message)}. <a href="doctors">See all doctors</a></div>`;
+      return;
+    }
+    document.title = d.name + ' | MediCare Plus';
+    document.getElementById('docTitle').textContent = d.name;
+    document.getElementById('crumbName').textContent = d.name;
+    document.getElementById('docSub').textContent = `${d.specialty} · ${d.qualification}`;
+    box.innerHTML = `
+      <div class="split profile">
+        <div>
+          <div class="card profile-card">
+            <img class="profile-photo" src="${img(d.image, 700)}" alt="${esc(d.name)}">
+            <div>
+              <span class="badge">${esc(d.specialty)}</span>
+              <h2 style="margin:10px 0 6px;font-size:2rem">${esc(d.name)}</h2>
+              <p class="muted">${esc(d.qualification)}</p>
+              <div class="dish-top">${stars(Math.round(d.rating))}<span class="muted">${d.rating} from ${d.reviews} patient reviews</span></div>
+              <p class="lead" style="margin-top:14px">${esc(d.bio)}</p>
+            </div>
+          </div>
+          <div class="grid grid-3" style="margin-top:24px">
+            <div class="card feature"><div class="icon-box">${icon('award')}</div><div><h3>${d.experience} years</h3><p>Clinical experience</p></div></div>
+            <div class="card feature"><div class="icon-box">${icon('globe')}</div><div><h3>Languages</h3><p>${d.languages.map(esc).join(', ')}</p></div></div>
+            <div class="card feature"><div class="icon-box">${icon('book')}</div><div><h3>Trained at</h3><p>${esc(d.trained)}</p></div></div>
+          </div>
+        </div>
+        <aside class="card sticky">
+          <h3>Clinic schedule</h3>
+          <div class="summary-line"><span>Days</span><span>${d.dayNames.join(', ')}</span></div>
+          <div class="summary-line"><span>Timings</span><span>${to12h(d.start)} – ${to12h(d.end)}</span></div>
+          <div class="summary-line"><span>Slot length</span><span>30 minutes</span></div>
+          <div class="summary-line total"><span>Consultation fee</span><span>${money(d.fee)}</span></div>
+          <a class="btn btn-block" style="margin-top:14px" href="appointment?doctor=${encodeURIComponent(d.id)}">${icon('calendar')} Book with ${esc(d.name.split(' ').slice(0, 2).join(' '))}</a>
+          <p class="muted" style="font-size:.85rem;margin:12px 0 0">Fee is paid at reception. Free cancellation any time before your visit.</p>
+        </aside>
+      </div>`;
   }
 
   function badge(s) {
@@ -221,7 +275,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    const inits = { index: initHome, doctors: initDoctors, appointment: initAppointment, status: initStatus, admin: initAdmin };
+    const inits = { index: initHome, doctors: initDoctors, doctor: initDoctor, appointment: initAppointment, status: initStatus, admin: initAdmin };
     const fn = inits[document.body.dataset.page];
     if (fn) fn();
   });
